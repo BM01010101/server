@@ -1,84 +1,79 @@
-# Linux Desktop (Selkies)
+# Linux desktop server
 
-A full Linux desktop — Debian 12, XFCE4, Firefox — running in a container and
-streamed to any browser by [Selkies](https://github.com/selkies-project/selkies),
-with a stream tuned for low latency and high frame rate.
+A browser-accessible Linux desktop server: **Ubuntu 24.04 LTS + XFCE + Firefox**,
+with **multiple accounts**, each signed in to its own desktop at the same time.
 
-This replaces the manual `desktop.ipynb` recipe (Xvfb + x11vnc + noVNC): Selkies
-brings its own Xvfb, D-Bus and audio server, encodes the screen as H.264 over a
-single WebSocket port, and ships the web client itself.
+Apache Guacamole is the front door — it handles the login page, the account list
+and the session streaming — so the whole thing runs on a single HTTP port and
+works from anywhere, including behind an HTTP proxy.
 
-## Run
+## Quick start
 
 ```sh
 docker compose -f docker-compose.base44.yml up -d --build
 ```
 
-Open <http://localhost:3000>. The desktop starts at 1920x1080 and resizes to the
-browser window.
+Then open <http://localhost:3000>.
 
-## Performance
-
-Everything is tuned from the service `environment:` in
-`docker-compose.base44.yml`; `scripts/entrypoint.sh` only starts the session.
-
-| Setting | Value | Why |
+| Account | Password | Desktop |
 | --- | --- | --- |
-| `SELKIES_FRAMERATE` | `60` | Smooth pointer/window movement instead of 30 fps |
-| `SELKIES_VIDEO_BITRATE` | `12000` | 12 Mbps keeps 1080p60 text sharp |
-| `SELKIES_VIDEO_CRF` | `23` | Quality target when the client picks CRF mode |
-| `SELKIES_CPU_ENCODE_THREADING` | `true` | Spreads each frame across cores for software x264 |
-| `SELKIES_ENABLE_RESIZE` | `true` | Streams at the browser's own resolution |
-| `SELKIES_CONGESTION_CONTROL` | `true` | Adapts the rate to the actual path |
-| `shm_size` | `2gb` | Shared memory for compositor, encoder and browser |
-| `SELKIES_MODE` | `webrtc` | WebRTC media over UDP: lowest latency, no head-of-line blocking |
-| `SELKIES_WEBRTC_UDP_MUX_PORT` | `59000` | One forwarded UDP port carries every viewer's media |
-| `SELKIES_ENABLE_DUAL_MODE` | `true` | Viewers can switch to WebSockets where UDP is blocked |
+| `alice` | `changeme` | its own X session |
+| `bob` | `changeme2` | its own X session |
+| `guacadmin` | `guacadmin` | Guacamole administrator |
 
-### WebRTC transport
+Change all of these before exposing the port to anyone else.
 
-WebRTC connects the browser straight to this container over UDP, so the host has
-to forward one port: `59000/udp` (the compose file already publishes it). Where
-the host sits behind NAT, STUN (`SELKIES_STUN_HOST`, Google's by default) finds
-the public path; on a static 1:1 NAT set `SELKIES_WEBRTC_PUBLIC_IP` to the public
-address.
+## Accounts
 
-No relay is needed: a browser that can reach the host takes the direct path. A
-viewer whose network blocks UDP — or who reaches the desktop through an HTTP
-proxy, as in the Base44 preview — cannot, so the stream menu offers a switch to
-WebSockets, and the preview starts on WebSockets. Choose **WebRTC** under
-*Streaming Mode* to use the direct path from your own network.
+Accounts live in `users.conf`, one `username:password` per line. Each one gets:
 
-### GPU encoding
+- a real Linux account inside the desktop container (own home, own XFCE session),
+- an X display (`:10`, `:11`, ...) and an x11vnc server (`5900`, `5901`, ...),
+- a Guacamole account that can only see its own desktop.
 
-Selkies picks a hardware encoder automatically when the container can see a GPU;
-`SELKIES_ENCODER=h264enc` then uses NVENC or VA-API instead of software x264,
-which is the single biggest win. Uncomment one line in the compose file:
+To add or change accounts, edit `users.conf` and re-run:
 
-```yaml
-    # NVIDIA (host needs nvidia-container-toolkit):
-    gpus: all
-    # Intel / AMD VA-API:
-    devices: ["/dev/dri"]
+```sh
+docker compose -f docker-compose.base44.yml up -d --force-recreate desktop
+docker compose -f docker-compose.base44.yml run --rm seed
 ```
 
-The rest of the tuning stays the same.
+`DESKTOP_USERS="carol:secret,dave:secret"` in the environment overrides
+`users.conf` entirely, which is handy when the file should not hold passwords.
 
-## Login
+## How it works
 
-The preview serves the desktop without a login (`SELKIES_ENABLE_BASIC_AUTH=false`).
-Before exposing the port anywhere else, turn it on and set a password:
+| Service | Role |
+| --- | --- |
+| `portal` | Guacamole web application (served at `/`), accounts in PostgreSQL |
+| `guacd` | protocol bridge: Guacamole ⇄ VNC |
+| `desktop` | Ubuntu 24.04, one Xvfb + XFCE + x11vnc per account |
+| `db` | PostgreSQL: accounts, permissions, connections |
+| `schema` | one-shot, writes Guacamole's SQL schema into a volume |
+| `seed` | one-shot, creates accounts and connections through the Guacamole API |
 
-```yaml
-      SELKIES_ENABLE_BASIC_AUTH: "true"
-      SELKIES_BASIC_AUTH_USER: "user"
-      SELKIES_BASIC_AUTH_PASSWORD: "<pick one>"
-```
+Each viewer's screen travels over Guacamole's own WebSocket, so only port 3000
+has to be reachable — no UDP, no TURN server, no per-user port.
 
-## Layout
+## Notes
 
-- `Dockerfile` — Debian + XFCE4 + Firefox + the Selkies release package.
-- `scripts/entrypoint.sh` — starts `selkies session` on port 8080.
-- `docker-compose.base44.yml` — publishes it on port 3000 with the stream tuning.
-- `firefox/policies.json` — skips Firefox's first-run wizard.
-- `desktop.ipynb` — the original manual Xvfb/x11vnc/noVNC recipe, kept for reference.
+- **Linux Mint** is built on this same Ubuntu 24.04 base, so this is essentially
+  Mint's desktop without its extra theming.
+- **Windows / Tiny11** is not included: it cannot be redistributed as a container
+  image, and it needs a licensed base image and much more RAM and disk.
+- Sessions are VNC-backed and shared-safe (`-shared`), so one account can be
+  opened from more than one browser tab.
+- Give the `desktop` service more memory in the compose file if you plan to run
+  many accounts with heavy applications.
+
+## Files
+
+- `Dockerfile` — Ubuntu 24.04 + XFCE + Firefox + Xvfb/x11vnc.
+- `Dockerfile.portal` — Guacamole with the PostgreSQL authentication extension.
+- `scripts/entrypoint.sh` — starts one X session and VNC endpoint per account.
+- `seed.mjs` — creates the Guacamole accounts and connections.
+- `db-init.sh` — applies Guacamole's schema on first boot.
+- `users.conf` — the account list.
+- `docker-compose.base44.yml` — the whole stack.
+- `desktop.ipynb` — the original manual Xvfb/x11vnc/noVNC recipe, kept for
+  reference.
