@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Confirm email · Watch Party</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/">🎬 Watch Party</a>
+      <div class="nav-actions"></div>
+    </header>
+
+    <main class="shell">
+      <section class="card">
+        <div id="loading" class="center">
+          <div class="spinner"></div>
+          <p class="muted">Confirming your email…</p>
+        </div>
+
+        <div id="result" class="panel" hidden></div>
+      </section>
+    </main>
+
+    <script src="/auth-client.js"></script>
+    <script>
+      const result = document.getElementById('result');
+      const loading = document.getElementById('loading');
+
+      function render(html) {
+        loading.hidden = true;
+        result.hidden = false;
+        result.innerHTML = html;
+      }
+
+      function renderError(message, options) {
+        const canResend = options && options.canResend;
+        render(
+          '<h2>We couldn’t confirm that link</h2>' +
+            '<p>' +
+            escapeHtml(message) +
+            '</p>' +
+            (canResend
+              ? '<label>Email<input id="resend-email" type="email" autocomplete="email" /></label>' +
+                '<button class="btn btn-primary btn-block" type="button" id="resend">Send a new link</button>' +
+                '<div class="notice" id="resend-notice" hidden></div>'
+              : '') +
+            '<a class="btn btn-ghost btn-block" href="/signin">Back to sign in</a>',
+        );
+
+        const resend = document.getElementById('resend');
+        if (!resend) return;
+        resend.addEventListener('click', async () => {
+          const email = document.getElementById('resend-email').value;
+          const notice = document.getElementById('resend-notice');
+          hideNotice(notice);
+          setBusy(resend, true, 'Sending…');
+          const res = await api('/api/auth/resend', { email });
+          setBusy(resend, false);
+          if (!res.ok) {
+            showNotice(notice, 'error', escapeHtml(res.data.error || 'Could not send a new link.'));
+            return;
+          }
+          if (res.data.emailSent) {
+            showNotice(notice, 'success', 'A new confirmation email is on its way.');
+          } else if (res.data.devVerifyUrl) {
+            showNotice(
+              notice,
+              'info',
+              'Email delivery is not configured on this server, so use the link below:' +
+                '<a class="dev-link" href="' +
+                escapeHtml(res.data.devVerifyUrl) +
+                '">' +
+                escapeHtml(res.data.devVerifyUrl) +
+                '</a>',
+            );
+          } else {
+            showNotice(notice, 'success', 'If that address needs confirming, a new email is on its way.');
+          }
+        });
+      }
+
+      (async () => {
+        const token = new URLSearchParams(window.location.search).get('token');
+        if (!token) {
+          renderError('This page needs a confirmation link from your email.', { canResend: true });
+          return;
+        }
+
+        const res = await api('/api/auth/verify', { token });
+
+        if (res.ok) {
+          render(
+            '<h2>Email confirmed 🎉</h2>' +
+              '<p>Your address <strong>' +
+              escapeHtml(res.data.email) +
+              '</strong> is confirmed and you are signed in.</p>' +
+              '<a class="btn btn-primary btn-block" href="/">Start watching</a>',
+          );
+          return;
+        }
+
+        renderError(res.data.error || 'This confirmation link is not valid.', {
+          canResend: Boolean(res.data.expired) || res.status === 400,
+        });
+      })();
+    </script>
+  </body>
+</html>

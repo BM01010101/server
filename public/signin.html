@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign in · Watch Party</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/">🎬 Watch Party</a>
+      <div class="nav-actions"><a class="btn btn-ghost" href="/signup">Create account</a></div>
+    </header>
+
+    <main class="shell">
+      <section class="card">
+        <h1>Sign in</h1>
+        <p class="muted">Welcome back — your account needs a confirmed email address.</p>
+
+        <form id="signin-form" novalidate>
+          <label>
+            Email
+            <input name="email" type="email" autocomplete="email" required />
+          </label>
+          <label>
+            Password
+            <input name="password" type="password" autocomplete="current-password" required />
+          </label>
+          <button class="btn btn-primary btn-block" type="submit" id="submit">Sign in</button>
+        </form>
+
+        <div id="notice" class="notice" hidden></div>
+
+        <p class="switch">New here? <a href="/signup">Create an account</a></p>
+      </section>
+    </main>
+
+    <script src="/auth-client.js"></script>
+    <script>
+      const form = document.getElementById('signin-form');
+      const notice = document.getElementById('notice');
+      const submit = document.getElementById('submit');
+
+      function showUnverified(email, devVerifyUrl) {
+        showNotice(
+          notice,
+          'info',
+          'That email address has not been confirmed yet. Check your inbox for the confirmation link.' +
+            (devVerifyUrl
+              ? '<a class="dev-link" href="' + escapeHtml(devVerifyUrl) + '">' + escapeHtml(devVerifyUrl) + '</a>'
+              : '') +
+            '<br><button class="btn btn-ghost" type="button" id="resend">Resend confirmation email</button>',
+        );
+
+        const resend = document.getElementById('resend');
+        resend.addEventListener('click', async () => {
+          setBusy(resend, true, 'Sending…');
+          const res = await api('/api/auth/resend', { email });
+          setBusy(resend, false);
+          if (!res.ok) {
+            showNotice(notice, 'error', escapeHtml(res.data.error || 'Could not resend the email.'));
+            return;
+          }
+          if (res.data.emailSent) {
+            showNotice(notice, 'success', 'A new confirmation email is on its way.');
+          } else if (res.data.devVerifyUrl) {
+            showNotice(
+              notice,
+              'info',
+              'Email delivery is not configured on this server, so use the link below:' +
+                '<a class="dev-link" href="' +
+                escapeHtml(res.data.devVerifyUrl) +
+                '">' +
+                escapeHtml(res.data.devVerifyUrl) +
+                '</a>',
+            );
+          } else {
+            showNotice(notice, 'success', 'If that address needs confirming, a new email is on its way.');
+          }
+        });
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        hideNotice(notice);
+        const data = new FormData(form);
+        const email = String(data.get('email') || '');
+        setBusy(submit, true, 'Signing in…');
+
+        const res = await api('/api/auth/signin', {
+          email,
+          password: data.get('password'),
+        });
+
+        setBusy(submit, false);
+
+        if (res.ok) {
+          window.location.href = '/';
+          return;
+        }
+
+        if (res.data.code === 'EMAIL_NOT_VERIFIED') {
+          showUnverified(email, res.data.devVerifyUrl);
+          return;
+        }
+
+        showNotice(notice, 'error', escapeHtml(res.data.error || 'Could not sign you in.'));
+      });
+    </script>
+  </body>
+</html>

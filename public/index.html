@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Watch Party</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/">🎬 Watch Party</a>
+      <div class="nav-actions" id="nav-actions"></div>
+    </header>
+
+    <main class="shell">
+      <section class="hero">
+        <h1>Watch together, in sync.</h1>
+        <p class="lead">
+          Create an account to host a room, invite friends, and keep your watch history in one place.
+        </p>
+        <div class="actions" id="hero-actions"></div>
+      </section>
+    </main>
+
+    <script src="/auth-client.js"></script>
+    <script>
+      (async () => {
+        const nav = document.getElementById('nav-actions');
+        const actions = document.getElementById('hero-actions');
+        const user = await currentUser();
+
+        if (!user) {
+          nav.innerHTML = '<a class="btn btn-ghost" href="/signin">Sign in</a>';
+          actions.innerHTML =
+            '<a class="btn btn-primary" href="/signup">Create account</a>' +
+            '<a class="btn btn-ghost" href="/signin">Sign in</a>';
+          return;
+        }
+
+        nav.innerHTML =
+          '<span class="who">' + escapeHtml(user.name || user.email) + '</span>' +
+          '<button class="btn btn-ghost" id="signout" type="button">Sign out</button>';
+
+        document.getElementById('signout').addEventListener('click', async (event) => {
+          setBusy(event.currentTarget, true, 'Signing out…');
+          await api('/api/auth/logout', {});
+          window.location.reload();
+        });
+
+        actions.innerHTML =
+          '<div class="notice notice-success">Signed in as ' +
+          escapeHtml(user.email) +
+          '. Your account is confirmed.</div>';
+      })();
+    </script>
+  </body>
+</html>
