@@ -43,17 +43,11 @@ the host sits behind NAT, STUN (`SELKIES_STUN_HOST`, Google's by default) finds
 the public path; on a static 1:1 NAT set `SELKIES_WEBRTC_PUBLIC_IP` to the public
 address.
 
-Viewers whose network blocks UDP — or who reach the desktop through an HTTP
-proxy, as in the Base44 preview — cannot open that path. The stream menu then
-offers a switch to WebSockets, and the preview starts on WebSockets until a relay
-is configured. Add one of these to make WebRTC work everywhere:
-
-- **Cloudflare TURN** (free tier): create a TURN key in the Cloudflare dashboard
-  and supply `SELKIES_CLOUDFLARE_TURN_TOKEN_ID` and
-  `SELKIES_CLOUDFLARE_TURN_API_TOKEN`; `scripts/entrypoint.sh` enables the relay
-  automatically.
-- **Your own TURN server**: `SELKIES_TURN_HOST`, `SELKIES_TURN_PORT`,
-  `SELKIES_TURN_USERNAME`, `SELKIES_TURN_PASSWORD` (or a shared secret).
+No relay is needed: a browser that can reach the host takes the direct path. A
+viewer whose network blocks UDP — or who reaches the desktop through an HTTP
+proxy, as in the Base44 preview — cannot, so the stream menu offers a switch to
+WebSockets, and the preview starts on WebSockets. Choose **WebRTC** under
+*Streaming Mode* to use the direct path from your own network.
 
 ### GPU encoding
 

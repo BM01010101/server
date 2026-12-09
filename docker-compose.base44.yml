@@ -40,8 +40,8 @@ services:
       SELKIES_AUDIO_BITRATE: "192000"
       # WebRTC: media over UDP (lowest latency), with the stream menu able to fall
       # back to WebSockets where UDP is blocked. scripts/entrypoint.sh keeps the
-      # Base44 preview on WebSockets unless a TURN relay is configured, because the
-      # preview proxy forwards HTTP only.
+      # Base44 preview on WebSockets, because the preview proxy forwards HTTP only
+      # and cannot carry the direct UDP path WebRTC needs.
       SELKIES_MODE: "webrtc"
       SELKIES_ENABLE_DUAL_MODE: "true"
       SELKIES_WEBRTC_UDP_MUX_PORT: "59000"
