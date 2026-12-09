@@ -11,6 +11,9 @@ services:
       base44.port: "3000"
     ports:
       - "3000:8080"
+      # One forwarded UDP port carries WebRTC media for every viewer (UDP mux),
+      # which is all a directly reachable host has to open.
+      - "59000:59000/udp"
     # The compositor, encoder and browsers share a lot of shared memory.
     shm_size: "2gb"
     restart: on-failure
@@ -20,6 +23,8 @@ services:
       - ./firefox/policies.json:/etc/firefox-esr/policies/policies.json:ro
     command: ["sh", "/usr/local/bin/desktop-entrypoint"]
     environment:
+      # Set by the Base44 sandbox only; unset anywhere else.
+      BASE44_PREVIEW_MODE: "${BASE44_PREVIEW_MODE:-}"
       # No login screen: the desktop is the page. Add basic auth back (see README)
       # before exposing this beyond the preview.
       SELKIES_ENABLE_BASIC_AUTH: "false"
@@ -33,8 +38,13 @@ services:
       SELKIES_CPU_ENCODE_THREADING: "true"
       SELKIES_CONGESTION_CONTROL: "true"
       SELKIES_AUDIO_BITRATE: "192000"
-      # WebSockets-only: WebRTC needs TURN/UDP ports that a single web port cannot carry.
-      SELKIES_ENABLE_DUAL_MODE: "false"
+      # WebRTC: media over UDP (lowest latency), with the stream menu able to fall
+      # back to WebSockets where UDP is blocked. scripts/entrypoint.sh keeps the
+      # Base44 preview on WebSockets unless a TURN relay is configured, because the
+      # preview proxy forwards HTTP only.
+      SELKIES_MODE: "webrtc"
+      SELKIES_ENABLE_DUAL_MODE: "true"
+      SELKIES_WEBRTC_UDP_MUX_PORT: "59000"
       # Same-origin WebSocket guard: the preview is served from the public host.
       SELKIES_ALLOWED_ORIGINS: "https://3000-${BASE44_PUBLIC_HOST_SUFFIX},http://localhost:3000,http://127.0.0.1:3000"
     healthcheck:

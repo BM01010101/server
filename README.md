@@ -31,7 +31,29 @@ Everything is tuned from the service `environment:` in
 | `SELKIES_ENABLE_RESIZE` | `true` | Streams at the browser's own resolution |
 | `SELKIES_CONGESTION_CONTROL` | `true` | Adapts the rate to the actual path |
 | `shm_size` | `2gb` | Shared memory for compositor, encoder and browser |
-| `SELKIES_ENABLE_DUAL_MODE` | `false` | WebSockets only: one port, no TURN/UDP needed |
+| `SELKIES_MODE` | `webrtc` | WebRTC media over UDP: lowest latency, no head-of-line blocking |
+| `SELKIES_WEBRTC_UDP_MUX_PORT` | `59000` | One forwarded UDP port carries every viewer's media |
+| `SELKIES_ENABLE_DUAL_MODE` | `true` | Viewers can switch to WebSockets where UDP is blocked |
+
+### WebRTC transport
+
+WebRTC connects the browser straight to this container over UDP, so the host has
+to forward one port: `59000/udp` (the compose file already publishes it). Where
+the host sits behind NAT, STUN (`SELKIES_STUN_HOST`, Google's by default) finds
+the public path; on a static 1:1 NAT set `SELKIES_WEBRTC_PUBLIC_IP` to the public
+address.
+
+Viewers whose network blocks UDP — or who reach the desktop through an HTTP
+proxy, as in the Base44 preview — cannot open that path. The stream menu then
+offers a switch to WebSockets, and the preview starts on WebSockets until a relay
+is configured. Add one of these to make WebRTC work everywhere:
+
+- **Cloudflare TURN** (free tier): create a TURN key in the Cloudflare dashboard
+  and supply `SELKIES_CLOUDFLARE_TURN_TOKEN_ID` and
+  `SELKIES_CLOUDFLARE_TURN_API_TOKEN`; `scripts/entrypoint.sh` enables the relay
+  automatically.
+- **Your own TURN server**: `SELKIES_TURN_HOST`, `SELKIES_TURN_PORT`,
+  `SELKIES_TURN_USERNAME`, `SELKIES_TURN_PASSWORD` (or a shared secret).
 
 ### GPU encoding
 
