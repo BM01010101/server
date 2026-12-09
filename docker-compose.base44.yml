@@ -13,6 +13,12 @@ services:
     ports:
       - "3000:8080"
     restart: on-failure
+    volumes:
+      # The boot-menu entrypoint repackages guacamole.war on every start, so
+      # edits to the overlay apply on a restart instead of a rebuild.
+      - "./portal/portal-entrypoint.sh:/usr/local/bin/portal-entrypoint:ro"
+      - "./portal/os-menu.js:/usr/local/share/os-menu.js:ro"
+    command: ["sh", "/usr/local/bin/portal-entrypoint"]
     environment:
       - GUACD_HOSTNAME=guacd
       # Serve the web application at "/" instead of "/guacamole/".
@@ -103,9 +109,11 @@ services:
       context: "."
       dockerfile: Dockerfile
     restart: on-failure
-    shm_size: "1gb"
+    shm_size: "2gb"
     volumes:
       - "./scripts/entrypoint.sh:/usr/local/bin/desktop-entrypoint:ro"
+      - "./scripts/desktop-theme.sh:/usr/local/bin/desktop-theme:ro"
+      - "./assets/wallpapers:/usr/share/backgrounds/osboot:ro"
       - "./users.conf:/etc/desktop/users.conf:ro"
     env_file:
       - path: /run/base44/app.env
@@ -114,7 +122,13 @@ services:
       - DESKTOP_USERS
     command: ["sh", "/usr/local/bin/desktop-entrypoint"]
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5900' || exit 1"]
+      # Both flavours must answer: Mint on 5900+, Tiny 11 on 5910+.
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'for p in 5900 5910; do
+          (exec 3<>/dev/tcp/127.0.0.1/$$p) 2>/dev/null || { echo "vnc $$p down"; exit 1; };
+          done'
       interval: 15s
       timeout: 5s
       retries: 10

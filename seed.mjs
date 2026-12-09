@@ -1,11 +1,19 @@
-// Registers each account in Guacamole with its own desktop connection.
-// Passwords are handed to Guacamole itself, so its own hashing applies.
-// Re-running updates existing accounts to match the account list.
+// Registers each account in Guacamole with one connection per operating-system
+// flavour, so the boot menu can drop a signed-in account straight into the
+// desktop it picked. Passwords are handed to Guacamole itself, so its own
+// hashing applies. Re-running updates existing accounts to match the account
+// list.
 import { readFileSync } from 'node:fs';
 
 const PORTAL = process.env.PORTAL_URL ?? 'http://portal:8080';
 const ADMIN_USER = process.env.GUAC_ADMIN_USER ?? 'guacadmin';
 const ADMIN_PASS = process.env.GUAC_ADMIN_PASSWORD ?? 'guacadmin';
+
+// VNC ports match scripts/entrypoint.sh: Mint on 5900+, Tiny 11 on 5910+.
+const FLAVOURS = [
+    { name: 'Linux Mint', port: (index) => 5900 + index },
+    { name: 'Tiny 11', port: (index) => 5910 + index },
+];
 
 const users = (process.env.DESKTOP_USERS ?? readFileSync('/etc/desktop/users.conf', 'utf8'))
     .split('\n')
@@ -69,7 +77,7 @@ const emptyAttributes = {
 const token = await login();
 const ds = '/api/session/data/postgresql';
 const existingUsers = (await api(`${ds}/users`, { token })).data;
-const existingConnections = (await api(`${ds}/connections`, { token })).data;
+const connections = (await api(`${ds}/connections`, { token })).data;
 
 let index = 0;
 for (const { user, pass } of users) {
@@ -88,47 +96,76 @@ for (const { user, pass } of users) {
         });
     }
 
-    const connectionName = user;
-    const parameters = {
-        hostname: 'desktop',
-        port: String(5900 + index),
-        password: pass,
-        'color-depth': '24',
-    };
+    for (const flavour of FLAVOURS) {
+        const parameters = {
+            hostname: 'desktop',
+            port: String(flavour.port(index)),
+            password: pass,
+            'color-depth': '24',
+        };
 
-    let connectionId = Object.entries(existingConnections).find(([, c]) => c.name === connectionName)?.[0];
-    if (connectionId) {
-        await api(`${ds}/connections/${connectionId}`, {
-            method: 'PUT',
+        // Connections are global in Guacamole, so the account name is part of
+        // the connection name; every account only has permission for its own.
+        const connectionName = `${flavour.name} (${user})`;
+        const existing = Object.entries(connections).find(([, c]) => c.name === connectionName);
+
+        let connectionId;
+        if (existing) {
+            [connectionId] = existing;
+            await api(`${ds}/connections/${connectionId}`, {
+                method: 'PUT',
+                token,
+                body: {
+                    parentIdentifier: 'ROOT',
+                    name: connectionName,
+                    protocol: 'vnc',
+                    parameters,
+                    attributes: connections[connectionId].attributes ?? {},
+                },
+            });
+        } else {
+            const created = await api(`${ds}/connections`, {
+                method: 'POST',
+                token,
+                body: {
+                    parentIdentifier: 'ROOT',
+                    name: connectionName,
+                    protocol: 'vnc',
+                    parameters,
+                    attributes: {},
+                },
+            });
+            connectionId = created.data.identifier;
+            connections[connectionId] = created.data;
+        }
+
+        await api(`${ds}/users/${encodeURIComponent(user)}/permissions`, {
+            method: 'PATCH',
             token,
-            body: {
-                parentIdentifier: 'ROOT',
-                name: connectionName,
-                protocol: 'vnc',
-                parameters,
-                attributes: existingConnections[connectionId].attributes ?? {},
-            },
+            body: [{ op: 'add', path: `/connectionPermissions/${connectionId}`, value: 'READ' }],
+        }).catch((error) => {
+            if (!/already exists|Conflict/i.test(error.message)) throw error;
         });
-    } else {
-        const created = await api(`${ds}/connections`, {
-            method: 'POST',
-            token,
-            body: { parentIdentifier: 'ROOT', name: connectionName, protocol: 'vnc', parameters, attributes: {} },
-        });
-        connectionId = created.data.identifier;
-        existingConnections[connectionId] = created.data;
+
+        console.log(`account ready: ${user} -> ${flavour.name} on desktop:${flavour.port(index)}`);
     }
 
-    await api(`${ds}/users/${encodeURIComponent(user)}/permissions`, {
-        method: 'PATCH',
-        token,
-        body: [{ op: 'add', path: `/connectionPermissions/${connectionId}`, value: 'READ' }],
-    }).catch((error) => {
-        if (!/already exists|Conflict/i.test(error.message)) throw error;
-    });
-
-    console.log(`account ready: ${user} -> desktop:${5900 + index}`);
     index += 1;
 }
 
-console.log(`seeded ${index} account(s)`);
+// Clear out connections from earlier layouts: the single connection named after
+// the account, and the un-scoped "Linux Mint"/"Tiny 11" names.
+const expected = new Set(
+    users.flatMap(({ user }) => FLAVOURS.map((flavour) => `${flavour.name} (${user})`))
+);
+const legacyNames = new Set(users.map(({ user }) => user));
+for (const [id, connection] of Object.entries(connections)) {
+    const name = String(connection.name || '');
+    const managed = legacyNames.has(name) || /^(?:Linux Mint|Tiny 11)(?: \(.*\))?$/.test(name);
+    if (managed && !expected.has(name)) {
+        await api(`${ds}/connections/${id}`, { method: 'DELETE', token });
+        console.log(`removed stale connection: ${name}`);
+    }
+}
+
+console.log(`seeded ${index} account(s) with ${FLAVOURS.length} desktops each`);
