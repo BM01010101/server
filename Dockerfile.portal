@@ -1,0 +1,15 @@
+# Apache Guacamole web application with the PostgreSQL authentication extension,
+# so accounts live in the `db` service instead of a single built-in login.
+FROM guacamole/guacamole:1.5.5
+
+USER root
+
+# The image copies this GUACAMOLE_HOME template into place at startup.
+# /opt/guacamole is handed to the runtime user because the boot-menu entrypoint
+# repackages guacamole.war there on every start.
+RUN mkdir -p /etc/guacamole/extensions /etc/guacamole/lib \
+    && cp /opt/guacamole/postgresql/guacamole-auth-jdbc-postgresql-*.jar /etc/guacamole/extensions/ \
+    && cp /opt/guacamole/postgresql/postgresql-*.jar /etc/guacamole/lib/ \
+    && chown -R guacamole:guacamole /etc/guacamole /opt/guacamole
+
+USER guacamole

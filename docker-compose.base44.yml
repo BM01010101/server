@@ -1,0 +1,139 @@
+name: app
+
+services:
+  # Guacamole web application: the login page on host port 3000.
+  portal:
+    build:
+      context: "."
+      dockerfile: Dockerfile.portal
+    labels:
+      base44.project: "Linux Desktop Server"
+      base44.kind: web
+      base44.port: "3000"
+    ports:
+      - "3000:8080"
+    restart: on-failure
+    volumes:
+      # The boot-menu entrypoint repackages guacamole.war on every start, so
+      # edits to the overlay apply on a restart instead of a rebuild.
+      - "./portal/portal-entrypoint.sh:/usr/local/bin/portal-entrypoint:ro"
+      - "./portal/os-menu.js:/usr/local/share/os-menu.js:ro"
+    command: ["sh", "/usr/local/bin/portal-entrypoint"]
+    environment:
+      - GUACD_HOSTNAME=guacd
+      # Serve the web application at "/" instead of "/guacamole/".
+      - WEBAPP_CONTEXT=ROOT
+      - POSTGRESQL_HOSTNAME=db
+      - POSTGRESQL_DATABASE=guacamole_db
+      - POSTGRESQL_USER=guacamole
+      - POSTGRESQL_PASSWORD=guacamole
+    depends_on:
+      db:
+        condition: service_healthy
+      guacd:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --max-time 4 http://127.0.0.1:8080/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+  # Protocol bridge: Guacamole hands each session's VNC stream to guacd.
+  guacd:
+    image: guacamole/guacd:1.5.5
+    restart: on-failure
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 4822 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # One-shot: Guacamole's own schema, written where the database can apply it.
+  schema:
+    image: guacamole/guacamole:1.5.5
+    user: root
+    volumes:
+      - guac_schema:/schema
+    command:
+      - sh
+      - -c
+      - /opt/guacamole/bin/initdb.sh --postgresql > /schema/init.sql
+
+  # Accounts, their permissions and their connections.
+  db:
+    image: postgres:16-alpine
+    restart: on-failure
+    depends_on:
+      schema:
+        condition: service_completed_successfully
+    environment:
+      - POSTGRES_DB=guacamole_db
+      - POSTGRES_USER=guacamole
+      - POSTGRES_PASSWORD=guacamole
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - guac_schema:/schema:ro
+      - "./db-init.sh:/docker-entrypoint-initdb.d/01-guacamole.sh:ro"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U guacamole -d guacamole_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # One-shot: turns each account in users.conf into a Guacamole account with its
+  # own desktop connection. Guacamole hashes the passwords itself.
+  seed:
+    image: node:22-alpine
+    depends_on:
+      portal:
+        condition: service_healthy
+    volumes:
+      - "./seed.mjs:/seed.mjs:ro"
+      - "./users.conf:/etc/desktop/users.conf:ro"
+    env_file:
+      - path: /run/base44/app.env
+        required: false
+    environment:
+      - DESKTOP_USERS
+      - GUAC_ADMIN_USER=guacadmin
+      - GUAC_ADMIN_PASSWORD=guacadmin
+      - PORTAL_URL=http://portal:8080
+    command: ["node", "/seed.mjs"]
+
+  # Ubuntu desktop host: one X session per account, each on its own VNC port.
+  desktop:
+    build:
+      context: "."
+      dockerfile: Dockerfile
+    restart: on-failure
+    shm_size: "2gb"
+    volumes:
+      - "./scripts/entrypoint.sh:/usr/local/bin/desktop-entrypoint:ro"
+      - "./scripts/desktop-theme.sh:/usr/local/bin/desktop-theme:ro"
+      - "./assets/wallpapers:/usr/share/backgrounds/osboot:ro"
+      - "./users.conf:/etc/desktop/users.conf:ro"
+    env_file:
+      - path: /run/base44/app.env
+        required: false
+    environment:
+      - DESKTOP_USERS
+    command: ["sh", "/usr/local/bin/desktop-entrypoint"]
+    healthcheck:
+      # Both flavours must answer: Mint on 5900+, Tiny 11 on 5910+.
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'for p in 5900 5910; do
+          (exec 3<>/dev/tcp/127.0.0.1/$$p) 2>/dev/null || { echo "vnc $$p down"; exit 1; };
+          done'
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+volumes:
+  db_data:
+  guac_schema:
