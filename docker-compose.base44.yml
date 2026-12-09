@@ -1,0 +1,50 @@
+name: app
+
+services:
+  desktop:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    labels:
+      base44.project: "Linux Desktop"
+      base44.kind: web
+      base44.port: "3000"
+    ports:
+      - "3000:8080"
+    # The compositor, encoder and browsers share a lot of shared memory.
+    shm_size: "2gb"
+    restart: on-failure
+    # Bind-mounted so edits to the startup script apply on restart, without a rebuild.
+    volumes:
+      - ./scripts/entrypoint.sh:/usr/local/bin/desktop-entrypoint:ro
+      - ./firefox/policies.json:/etc/firefox-esr/policies/policies.json:ro
+    command: ["sh", "/usr/local/bin/desktop-entrypoint"]
+    environment:
+      # No login screen: the desktop is the page. Add basic auth back (see README)
+      # before exposing this beyond the preview.
+      SELKIES_ENABLE_BASIC_AUTH: "false"
+      # Encoder: H.264 via NVENC/VA-API when a GPU is passed in, x264 otherwise.
+      SELKIES_ENCODER: "h264enc"
+      # High-performance stream: 60 fps at 12 Mbps, dynamic resolution, threaded encode.
+      SELKIES_FRAMERATE: "60"
+      SELKIES_VIDEO_BITRATE: "12000"
+      SELKIES_VIDEO_CRF: "23"
+      SELKIES_ENABLE_RESIZE: "true"
+      SELKIES_CPU_ENCODE_THREADING: "true"
+      SELKIES_CONGESTION_CONTROL: "true"
+      SELKIES_AUDIO_BITRATE: "192000"
+      # WebSockets-only: WebRTC needs TURN/UDP ports that a single web port cannot carry.
+      SELKIES_ENABLE_DUAL_MODE: "false"
+      # Same-origin WebSocket guard: the preview is served from the public host.
+      SELKIES_ALLOWED_ORIGINS: "https://3000-${BASE44_PUBLIC_HOST_SUFFIX},http://localhost:3000,http://127.0.0.1:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --max-time 4 http://127.0.0.1:8080/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    # GPU encoding, when the host exposes one. Uncomment ONE of these and make the
+    # matching device available to Docker; SELKIES_ENCODER=h264enc then uses the
+    # hardware encoder instead of x264.
+    # NVIDIA:  gpus: all            (needs nvidia-container-toolkit on the host)
+    # Intel/AMD: devices: ["/dev/dri"]

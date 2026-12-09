@@ -1,0 +1,9 @@
+{
+  "policies": {
+    "DisableFirstRunWizard": true,
+    "DontCheckDefaultBrowser": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "DisplayBookmarksToolbar": "never"
+  }
+}

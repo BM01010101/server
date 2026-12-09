@@ -1,0 +1,7 @@
+.git
+.gitignore
+*.ipynb
+node_modules
+README.md
+docker-compose*.yml
+.base44
