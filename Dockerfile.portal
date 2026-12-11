@@ -10,6 +10,11 @@ USER root
 RUN mkdir -p /etc/guacamole/extensions /etc/guacamole/lib \
     && cp /opt/guacamole/postgresql/guacamole-auth-jdbc-postgresql-*.jar /etc/guacamole/extensions/ \
     && cp /opt/guacamole/postgresql/postgresql-*.jar /etc/guacamole/lib/ \
-    && chown -R guacamole:guacamole /etc/guacamole /opt/guacamole
+    && chown -R guacamole:guacamole /etc/guacamole /etc/guacamole /opt/guacamole
+
+COPY portal/portal-entrypoint.sh /usr/local/bin/portal-entrypoint
+COPY portal/os-menu.js /usr/local/share/os-menu.js
+RUN sed -i 's/\r$//' /usr/local/bin/portal-entrypoint /usr/local/share/os-menu.js \
+    && chmod +x /usr/local/bin/portal-entrypoint
 
 USER guacamole
