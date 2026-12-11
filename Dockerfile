@@ -2,10 +2,6 @@
 # account and exposes each of them as a VNC endpoint. Apache Guacamole (the
 # `portal` service) authenticates people and tunnels those sessions to the
 # browser, so every account gets its own desktop and several can be used at once.
-#
-# Mint 22 is built on this same Ubuntu 24.04 base, so this is that desktop
-# without Mint's extra theming. Windows (Tiny11) is not something this image can
-# ship.
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -16,6 +12,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
+        software-properties-common \
         dbus-x11 \
         dbus-user-session \
         xfce4 \
@@ -34,16 +31,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         mesa-utils \
         fonts-dejavu \
         fonts-noto-color-emoji \
-    && rm -rf /var/lib/apt/lists/*
-
-# Ubuntu ships Firefox as a snap stub; Mozilla's own APT repository has the deb.
-RUN install -d -m 0755 /etc/apt/keyrings \
-    && curl -fsSL https://mozilla.org \
-         -o /etc/apt/keyrings/packages.mozilla.org.asc \
-    && echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://mozilla.org mozilla main" \
-         > /etc/apt/sources.list.d/mozilla.list \
-    && printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' \
-         > /etc/apt/preferences.d/mozilla \
+    && add-apt-repository -y ppa:mozillateam/ppa \
+    && printf 'Package: *\nPin: release o=LP-PPA-mozillateam\nPin-Priority: 1001\n' \
+         > /etc/apt/preferences.d/mozilla-firefox \
     && apt-get update \
     && apt-get install -y --no-install-recommends firefox \
     && rm -rf /var/lib/apt/lists/*
