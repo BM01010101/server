@@ -51,7 +51,7 @@ RUN install -d -m 0755 /etc/apt/keyrings \
 # Sessions are per account; the account list arrives as a bind mount.
 RUN mkdir -p /etc/desktop
 
-COPY desktop-entrypoint.sh /usr/local/bin/desktop-entrypoint
+COPY scripts/entrypoint.sh /usr/local/bin/desktop-entrypoint
 RUN sed -i 's/\r$//' /usr/local/bin/desktop-entrypoint && chmod +x /usr/local/bin/desktop-entrypoint
 
 # Ports 5900+ are handed to the accounts in order (5900, 5901, ...).
