@@ -4,13 +4,13 @@ FROM guacamole/guacamole:1.5.5
 
 USER root
 
-# The image copies this GUACAMOLE_HOME template into place at startup.
-# /opt/guacamole is handed to the runtime user because the boot-menu entrypoint
-# repackages guacamole.war there on every start.
-RUN mkdir -p /etc/guacamole/extensions /etc/guacamole/lib \
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /etc/guacamole/extensions /etc/guacamole/lib \
     && cp /opt/guacamole/postgresql/guacamole-auth-jdbc-postgresql-*.jar /etc/guacamole/extensions/ \
     && cp /opt/guacamole/postgresql/postgresql-*.jar /etc/guacamole/lib/ \
-    && chown -R guacamole:guacamole /etc/guacamole /etc/guacamole /opt/guacamole
+    && /opt/guacamole/bin/initdb.sh --postgresql > /usr/local/share/guac-init.sql \
+    && chown -R guacamole:guacamole /etc/guacamole /opt/guacamole
 
 COPY portal/portal-entrypoint.sh /usr/local/bin/portal-entrypoint
 COPY portal/os-menu.js /usr/local/share/os-menu.js
