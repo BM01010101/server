@@ -38,9 +38,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Ubuntu ships Firefox as a snap stub; Mozilla's own APT repository has the deb.
 RUN install -d -m 0755 /etc/apt/keyrings \
-    && curl -fsSL https://packages.mozilla.org/apt/repo-signing-key.gpg \
+    && curl -fsSL https://mozilla.org \
          -o /etc/apt/keyrings/packages.mozilla.org.asc \
-    && echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" \
+    && echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://mozilla.org mozilla main" \
          > /etc/apt/sources.list.d/mozilla.list \
     && printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' \
          > /etc/apt/preferences.d/mozilla \
@@ -50,6 +50,9 @@ RUN install -d -m 0755 /etc/apt/keyrings \
 
 # Sessions are per account; the account list arrives as a bind mount.
 RUN mkdir -p /etc/desktop
+
+COPY desktop-entrypoint.sh /usr/local/bin/desktop-entrypoint
+RUN sed -i 's/\r$//' /usr/local/bin/desktop-entrypoint && chmod +x /usr/local/bin/desktop-entrypoint
 
 # Ports 5900+ are handed to the accounts in order (5900, 5901, ...).
 EXPOSE 5900-5909
