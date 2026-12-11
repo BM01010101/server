@@ -48,11 +48,15 @@ RUN install -d -m 0755 /etc/apt/keyrings \
     && apt-get install -y --no-install-recommends firefox \
     && rm -rf /var/lib/apt/lists/*
 
-# Sessions are per account; the account list arrives as a bind mount.
-RUN mkdir -p /etc/desktop
-
+# Copy all scripts, wallpapers, and account config that docker-compose previously mounted.
+RUN mkdir -p /etc/desktop /usr/share/backgrounds/osboot
 COPY scripts/entrypoint.sh /usr/local/bin/desktop-entrypoint
-RUN sed -i 's/\r$//' /usr/local/bin/desktop-entrypoint && chmod +x /usr/local/bin/desktop-entrypoint
+COPY scripts/desktop-theme.sh /usr/local/bin/desktop-theme
+COPY assets/wallpapers/ /usr/share/backgrounds/osboot/
+COPY users.conf /etc/desktop/users.conf
+
+RUN sed -i 's/\r$//' /usr/local/bin/desktop-entrypoint /usr/local/bin/desktop-theme /etc/desktop/users.conf \
+    && chmod +x /usr/local/bin/desktop-entrypoint /usr/local/bin/desktop-theme
 
 # Ports 5900+ are handed to the accounts in order (5900, 5901, ...).
 EXPOSE 5900-5909
