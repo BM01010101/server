@@ -26,6 +26,34 @@ if [ -f "$overlay" ] && [ -w "$war" ]; then
     if ! grep -q 'os-menu.js' "$work/index.html"; then
         sed -i 's#</body>#<script src="os-menu.js"></script></body>#' "$work/index.html"
     fi
+
+    launcher=${SELKIES_LAUNCHER_JS:-/usr/local/share/selkies-launcher.js}
+    if [ -f "$launcher" ]; then
+        cp "$launcher" "$work/selkies-launcher.js"
+        if ! grep -q 'selkies-launcher.js' "$work/index.html"; then
+            sed -i 's#</body>#<script src="selkies-launcher.js"></script></body>#' "$work/index.html"
+        fi
+
+        # The launcher opens one port per machine, in the order the desktop host
+        # starts them: Mint then Tiny 11 for each account, from 16100 up.
+        { printf '%s\n' "${DESKTOP_USERS:-$(cat /etc/desktop/users.conf 2>/dev/null || true)}" \
+            | tr -d '\r' \
+            | grep -v '^[[:space:]]*#' \
+            | tr ',' '\n' \
+            | sed 's/^[[:space:]]*//' > /tmp/selkies-users; } || true
+        i=0
+        : > "$work/selkies-machines.txt"
+        while IFS= read -r entry; do
+            case "$entry" in ''|'#'*) continue ;; esac
+            user=${entry%%:*}
+            printf '%s|Linux Mint (%s)\n' "$((16100 + 2 * i))" "$user" >> "$work/selkies-machines.txt"
+            printf '%s|Tiny 11 (%s)\n' "$((16101 + 2 * i))" "$user" >> "$work/selkies-machines.txt"
+            i=$((i + 1))
+        done < /tmp/selkies-users
+        rm -f /tmp/selkies-users
+        echo "low-latency launcher injected with $i machine(s)"
+    fi
+
     rm -f "$war"
     ( cd "$work" && /opt/java/openjdk/bin/jar cf "$war" . )
     rm -rf "$work"

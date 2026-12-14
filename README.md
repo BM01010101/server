@@ -32,7 +32,8 @@ Accounts live in `users.conf`, one `username:password` per line. Each one gets:
 
 - a real Linux account inside the desktop container (own home, own XFCE session),
 - two X displays (`:10`/`:20`, `:11`/`:21`, ...) and two x11vnc servers
-  (`5900`/`5910`, `5901`/`5911`, ...) — one pair per OS flavour,
+  (`5900`/`5910`, `5901`/`5911`, ...) — one pair per OS flavour — plus a Selkies
+  port per machine (`16100`, `16101`, ...),
 - a Guacamole account that can only see its own two desktops — connections are
   global in Guacamole, so they are named `Linux Mint (alice)` / `Tiny 11 (alice)`
   and `seed.mjs` grants each account permission only for its own pair.
@@ -84,6 +85,24 @@ every start, so editing `portal/os-menu.js` needs a portal restart, not a build.
 Each viewer's screen travels over Guacamole's own WebSocket, so only port 3000
 has to be reachable — no UDP, no TURN server, no per-user port.
 
+## Low latency
+
+Beside Guacamole, every machine also runs **Selkies** on its own port, starting
+at `16100`: Mint then Tiny 11 for each account, so `16100`/`16101` are the first
+account's two desktops and `16102`/`16103` the next one's. Selkies attaches to
+the same Xvfb display and x11vnc session, so both protocols can show a desktop at
+once.
+
+The **Low latency** pill in the bottom-left corner of the portal lists the
+machines and opens the matching port in a new tab. Sign in as `desktop` with
+that machine's password. It streams H.264 over the default WebSocket transport —
+one TCP port, no UDP or TURN — so it works through the same HTTP proxy as the
+portal, and the framebuffer stays at the display's own 1600×900 rather than
+resizing per browser.
+
+`selkies --help` in the `desktop` container lists the tuning flags
+(`--encoder`, `--framerate`, `--video-crf`).
+
 ## Notes
 
 - **Linux Mint** is built on this same Ubuntu 24.04 base, so the Mint desktop is
@@ -102,6 +121,7 @@ has to be reachable — no UDP, no TURN server, no per-user port.
 - `scripts/entrypoint.sh` — starts two X sessions and VNC endpoints per account.
 - `scripts/desktop-theme.sh` — applies the Mint or Tiny 11 look to a session.
 - `portal/os-menu.js` — the secret boot menu injected into the portal.
+- `portal/selkies-launcher.js` — the low-latency pill injected into the portal.
 - `portal/portal-entrypoint.sh` — injects the overlay, then starts Guacamole.
 - `assets/wallpapers/` — the two desktop wallpapers.
 - `seed.mjs` — creates the Guacamole accounts and connections.
