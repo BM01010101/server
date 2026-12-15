@@ -103,6 +103,40 @@ resizing per browser.
 `selkies --help` in the `desktop` container lists the tuning flags
 (`--encoder`, `--framerate`, `--video-crf`).
 
+## Tests
+
+`tests/selkies-ports.sh` checks every Selkies port the desktop host should be
+serving, derived from `users.conf` in the same order the entrypoint starts them:
+the client page and the streaming WebSocket challenge anonymous callers, refuse
+a wrong password, accept the machine's password, upgrade from the page's own
+origin, refuse an unlisted origin, and the portal's machine list matches the
+ports that exist. It exits non-zero on the first failing check.
+
+```sh
+./tests/selkies-ports.sh
+```
+
+Point it at a proxy by giving it the scheme and the host pattern (the suffix is
+whatever your proxy appends, so a preview or a domain name works the same):
+
+```sh
+SELKIES_SCHEME=https SELKIES_HOST_TEMPLATE='%s-desktop.example.com' \
+PORTAL_URL=https://portal.example.com ./tests/selkies-ports.sh
+```
+
+`SELKIES_STREAM_CHECK=1` goes one step further and proves the video itself: it
+connects to each machine with its password, sends `START_VIDEO` the way the
+browser does and requires H.264 data back. It needs `python3` and directly
+reachable ports, so run it inside the desktop host:
+
+```sh
+docker cp tests desktop:/tmp/tests
+docker compose -f docker-compose.base44.yml exec \
+    -e SELKIES_STREAM_CHECK=1 -e PORTAL_URL=http://portal:8080 \
+    -e USERS_FILE=/etc/desktop/users.conf \
+    desktop sh /tmp/tests/selkies-ports.sh
+```
+
 ## Notes
 
 - **Linux Mint** is built on this same Ubuntu 24.04 base, so the Mint desktop is
@@ -127,6 +161,8 @@ resizing per browser.
 - `seed.mjs` — creates the Guacamole accounts and connections.
 - `db-init.sh` — applies Guacamole's schema on first boot.
 - `users.conf` — the account list.
+- `tests/selkies-ports.sh` — checks the Selkies ports and their basic auth.
+- `tests/selkies-stream.py` — asks one machine for video and counts H.264 data.
 - `docker-compose.base44.yml` — the whole stack.
 - `desktop.ipynb` — the original manual Xvfb/x11vnc/noVNC recipe, kept for
   reference.
