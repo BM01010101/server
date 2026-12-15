@@ -133,6 +133,37 @@ done <<EOF
 $machines
 EOF
 
+# The desktop healthcheck opens the first VNC and Selkies port of each flavour.
+# When the ports are reached directly, prove the same ports answer; through the
+# preview proxy only the Selkies ones are published (covered above).
+if [ "$scheme" = "http" ]; then
+    # VNC is not published, so run the healthcheck's own probe inside the host.
+    if command -v docker >/dev/null 2>&1; then
+        container=$(docker ps -q --filter label=com.docker.compose.service=desktop | head -1)
+        if [ -n "$container" ]; then
+            if docker exec "$container" bash -c \
+                'for p in 5900 5910 16100 16101; do (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null || exit 1; done' \
+                >/dev/null 2>&1; then
+                answer=up
+            else
+                answer=down
+            fi
+            check "desktop healthcheck ports (5900, 5910, 16100, 16101) answer" up "$answer"
+        fi
+    fi
+
+    # Ports in the published range with no machine behind them serve nothing.
+    busy=" $(printf '%s' "$machines" | cut -d'|' -f1 | tr '\n' ' ') "
+    port=16100
+    while [ "$port" -le 16111 ]; do
+        case "$busy" in
+            *" $port "*) ;;
+            *) check "idle port $port serves nothing" 000 "$(http_status "$(base_url "$port")/")" ;;
+        esac
+        port=$((port + 1))
+    done
+fi
+
 # The launcher must offer exactly the ports the desktop host is serving.
 if [ -n "$portal_url" ]; then
     listed=$(curl -s --max-time 10 "$portal_url/selkies-machines.txt" 2>/dev/null | cut -d'|' -f1 | tr '\n' ' ')
