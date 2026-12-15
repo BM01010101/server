@@ -26,7 +26,7 @@ start_session() {
     sport=$6
     display=":$dnum"
 
-    Xvfb "$display" -screen 0 1600x900x24 -ac -nolisten tcp &
+    Xvfb "$display" -screen 0 1920x1080x24 -ac -nolisten tcp &
     # Wait for the display socket before anything connects to it.
     while [ ! -S "/tmp/.X11-unix/X$dnum" ]; do sleep 0.2; done
 
