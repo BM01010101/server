@@ -18,9 +18,16 @@ services:
       # edits to the overlay apply on a restart instead of a rebuild.
       - "./portal/portal-entrypoint.sh:/usr/local/bin/portal-entrypoint:ro"
       - "./portal/os-menu.js:/usr/local/share/os-menu.js:ro"
+      - "./portal/selkies-launcher.js:/usr/local/share/selkies-launcher.js:ro"
+      # The launcher lists one machine per account, so it needs the same list.
+      - "./users.conf:/etc/desktop/users.conf:ro"
     command: ["sh", "/usr/local/bin/portal-entrypoint"]
+    env_file:
+      - path: /run/base44/app.env
+        required: false
     environment:
       - GUACD_HOSTNAME=guacd
+      - DESKTOP_USERS
       # Serve the web application at "/" instead of "/guacamole/".
       - WEBAPP_CONTEXT=ROOT
       - POSTGRESQL_HOSTNAME=db
@@ -110,6 +117,9 @@ services:
       dockerfile: Dockerfile
     restart: on-failure
     shm_size: "2gb"
+    # One low-latency port per machine (account x flavour), beside VNC.
+    ports:
+      - "16100-16111:16100-16111"
     volumes:
       - "./scripts/entrypoint.sh:/usr/local/bin/desktop-entrypoint:ro"
       - "./scripts/desktop-theme.sh:/usr/local/bin/desktop-theme:ro"
@@ -122,12 +132,13 @@ services:
       - DESKTOP_USERS
     command: ["sh", "/usr/local/bin/desktop-entrypoint"]
     healthcheck:
-      # Both flavours must answer: Mint on 5900+, Tiny 11 on 5910+.
+      # Both flavours must answer, over VNC and over Selkies: Mint on 5900+/16100+,
+      # Tiny 11 on 5910+/16101+.
       test:
         - CMD-SHELL
         - >-
-          bash -c 'for p in 5900 5910; do
-          (exec 3<>/dev/tcp/127.0.0.1/$$p) 2>/dev/null || { echo "vnc $$p down"; exit 1; };
+          bash -c 'for p in 5900 5910 16100 16101; do
+          (exec 3<>/dev/tcp/127.0.0.1/$$p) 2>/dev/null || { echo "port $$p down"; exit 1; };
           done'
       interval: 15s
       timeout: 5s

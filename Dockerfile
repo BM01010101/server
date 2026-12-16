@@ -38,6 +38,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends firefox \
     && rm -rf /var/lib/apt/lists/*
 
+# Selkies streams each machine's display over one WebSocket port (16100+), beside
+# x11vnc, so Guacamole and Selkies can show the same desktop at the same time.
+ARG SELKIES_VERSION=2.3.0
+RUN curl -fsSL -o /tmp/selkies.deb \
+        "https://github.com/selkies-project/selkies/releases/download/${SELKIES_VERSION}/selkies-${SELKIES_VERSION}-amd64.deb" \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends /tmp/selkies.deb \
+    && rm -f /tmp/selkies.deb \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copy all scripts, wallpapers, and account config that docker-compose previously mounted.
 RUN mkdir -p /etc/desktop /usr/share/backgrounds/osboot
 COPY scripts/entrypoint.sh /usr/local/bin/desktop-entrypoint
@@ -48,7 +58,8 @@ COPY users.conf /etc/desktop/users.conf
 RUN sed -i 's/\r$//' /usr/local/bin/desktop-entrypoint /usr/local/bin/desktop-theme /etc/desktop/users.conf \
     && chmod +x /usr/local/bin/desktop-entrypoint /usr/local/bin/desktop-theme
 
-# Ports 5900+ are handed to the accounts in order (5900, 5901, ...).
-EXPOSE 5900-5909
+# Ports 5900+ are handed to the accounts in order (5900, 5901, ...), and each
+# machine gets one Selkies port beside them (16100, 16101, ...).
+EXPOSE 5900-5909 16100-16111
 
 CMD ["sh", "/usr/local/bin/desktop-entrypoint"]
